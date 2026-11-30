@@ -135,6 +135,7 @@ main::before,main::after{content:"";margin:auto}
 .door .dt{font-family:var(--f-display);font-weight:700;font-size:clamp(30px,5vmin,44px);white-space:nowrap;overflow:hidden;max-width:100%}
 .door.ko .dt{font-family:var(--f-ko)}
 .door .meter{margin:4px 0 0}
+.door .k{white-space:nowrap;overflow:hidden;max-width:100%}
 /* ===== 한글 놀이터 ===== */
 .ko-s{font-family:var(--f-ko)}
 .ko-w{font-family:var(--f-ko);color:var(--ink)!important}
@@ -349,7 +350,7 @@ main::before,main::after{content:"";margin:auto}
 .dcard .dhj{font-size:clamp(34px,6vmin,48px);line-height:1;color:var(--ink)}
 .hjgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
 :root[data-device="phone"] .doors.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-:root[data-device="phone"] .doors.four .door{padding:14px 8px}
+:root[data-device="phone"] .doors.four .door{padding:14px 6px}
 :root[data-device="phone"] .doors.four .door .de{font-size:46px}
 :root[data-device="phone"] .doors.four .door .dt{font-size:24px}
 :root[data-device="phone"] .doors.four .door .k{font-size:12px}
@@ -942,14 +943,14 @@ function detectDevice(){ const m = Math.min(screen.width||innerWidth, screen.hei
 function applyDevice(){ const d = (state.device==='phone'||state.device==='tablet') ? state.device : detectDevice(); document.documentElement.dataset.device = d; queueFit(); return d; }
 
 /* ---------- keep sentences on one line: shrink font until it fits, wrap only as a last resort ---------- */
-const FIT_SEL = '.hero h1,.bubble:not(.wrap),.answer .txt,.hint,.t,.namebox label,.koword,.dt';
+const FIT_SEL = '.hero h1,.bubble:not(.wrap),.answer .txt,.hint,.t,.namebox label,.koword,.dt,.door .k';
 function fitAll(){
   const phone = document.documentElement.dataset.device === 'phone';
   stage.querySelectorAll(FIT_SEL).forEach(el=>{
     el.style.fontSize=''; el.style.whiteSpace='';
     if(!el.clientWidth) return;
     let s = parseFloat(getComputedStyle(el).fontSize);
-    const min = el.matches('.t') ? 13 : (phone ? 13 : 18);
+    const min = el.matches('.door .k') ? 9 : el.matches('.t') ? 13 : (phone ? 13 : 18);
     let guard = 80;
     while(el.scrollWidth > el.clientWidth + 1 && s > min && guard--){ s -= 0.5; el.style.fontSize = s + 'px'; }
     if(el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
