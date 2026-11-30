@@ -634,9 +634,9 @@ function landing(){
   stage.innerHTML = `
     <div class="hero"><h1>Hi, <span id="heroName"></span>!<br>오늘은 뭐 하고 놀까?</h1></div>
     <div class="doors four">
-      <button class="door en" id="goEn"><span class="de" aria-hidden="true">🍔</span><span class="dt">English</span><span class="k">파닉스 · 말하기</span><span class="meter">⭐ ${state.stars + phState().stars}</span></button>
       <button class="door ko" id="goKo"><span class="de" aria-hidden="true">🔤</span><span class="dt">한글</span><span class="k">낱말 읽고 쓰기 놀이</span><span class="meter">⭐ ${koState().stars}</span></button>
       <button class="door ma" id="goMa"><span class="de" aria-hidden="true">🔢</span><span class="dt">수학</span><span class="k">모으기 · 가르기 · 더하기 · 빼기</span><span class="meter">⭐ ${maState().stars}</span></button>
+      <button class="door en" id="goEn"><span class="de" aria-hidden="true">🍔</span><span class="dt">English</span><span class="k">파닉스 · 말하기</span><span class="meter">⭐ ${state.stars + phState().stars}</span></button>
       <button class="door hj" id="goHj"><span class="de hjc" aria-hidden="true">字</span><span class="dt">한자</span><span class="k">그림으로 배우는 한자</span><span class="meter">⭐ ${hjState().stars}</span></button>
     </div>
     <div class="row">
