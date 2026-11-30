@@ -436,12 +436,17 @@ main::before,main::after{content:"";margin:auto}
 </div>
 
 <script src="days.js?v=22"></script>
+<script src="days6.js?v=31"></script>
 <script src="ko-data.js?v=22"></script>
 <script src="audio/shared.js"></script>
 <script src="audio/ko-shared.js"></script>
 <script>
-const BOOKD = window.BOOK || {weeks:[],days:[]};
-const DAYS = BOOKD.days;
+/* Speaking books: Circle Time 4 (window.BOOK) and 6 (window.BOOK6, days6.js); 5 not added yet */
+const BOOKS = {4: Object.assign({n:4, name:'Circle Time 4', hero:'What would you like to eat?'}, window.BOOK || {weeks:[],days:[]}),
+               6: window.BOOK6 || {n:6, name:'Circle Time 6', hero:'', weeks:[], days:[]}};
+let curBook = 4, BOOKD = BOOKS[4], DAYS = BOOKD.days;
+function setBook(n){ curBook = n; BOOKD = BOOKS[n]; DAYS = BOOKD.days; }
+const tkey = n => curBook===4 ? n : `b${curBook}w${n}`;   // trophy key per book (Book 4 keeps its old keys)
 const dayById = id => DAYS.find(d=>d.id===id);
 const STAGES = [
   {id:'learn', t:'Look & Listen', k:'듣고 세 번 따라 말하기'},
@@ -659,18 +664,37 @@ function enHome(){
     <div class="hero"><h1>English</h1><p>오늘은 무엇을 할까?</p></div>
     <div class="doors">
       <button class="door en" id="goPh"><span class="de" aria-hidden="true">🔤</span><span class="dt">Phonics</span><span class="k">알파벳부터 긴 모음까지</span><span class="meter">⭐ ${phState().stars}</span></button>
-      <button class="door sp" id="goSp"><span class="de" aria-hidden="true">🍔</span><span class="dt">Speaking</span><span class="k">Circle Time 4 · 말하기</span><span class="meter">⭐ ${state.stars}</span></button>
+      <button class="door sp" id="goSp"><span class="de" aria-hidden="true">🍔</span><span class="dt">Speaking</span><span class="k">Circle Time 4 · 6 · 말하기</span><span class="meter">⭐ ${state.stars}</span></button>
     </div>`;
   $('#goPh').onclick = ()=>{ if(typeof phHome==='function') phHome(); };
-  $('#goSp').onclick = home;
+  $('#goSp').onclick = speakHome;
+}
+
+/* Speaking: pick a book */
+function speakHome(){
+  if(!state.name) return nameScreen(false);
+  curLang='en'; updateBar(); nav('English · Speaking', enHome);
+  const prog = n => { const b=BOOKS[n], ds=b.days.filter(d=>!d.soon); return [ds.reduce((a,d)=>a+STAGES.filter(s=>state.done[d.id+':'+s.id]).length,0), ds.length*4]; };
+  const btn = (n, e, sub) => { const [g,a]=prog(n); return `
+      <button class="weekbtn" data-b="${n}"><span class="wem" aria-hidden="true">${e}</span>
+        <span style="min-width:0"><span class="lbl-s">BOOK ${n}</span><span class="t">${BOOKS[n].name}</span><span class="k">${sub}</span></span>
+        <span class="meter"><b>⭐</b>${g}/${a}</span></button>`; };
+  stage.innerHTML = `
+    <div class="hero"><h1>Speaking</h1><p>교재를 골라요</p></div>
+    <div class="grid2">
+      ${btn(4,'🍔','음식 · What would you like to eat?')}
+      <button class="weekbtn soon" disabled><span class="wem" aria-hidden="true">📘</span><span style="min-width:0"><span class="lbl-s">BOOK 5</span><span class="t">Circle Time 5</span><span class="k">Coming soon · 교재 확인 중</span></span></button>
+      ${btn(6,'🌸','계절 · 봄 여름 가을 겨울')}
+    </div>`;
+  stage.querySelectorAll('.weekbtn[data-b]').forEach(b=>b.onclick=()=>{ setBook(+b.dataset.b); home(); });
 }
 
 function home(){
   if(!state.name) return nameScreen(false);
   curLang='en'; updateBar();
-  nav(`English · Circle Time 4`, enHome);
+  nav(`English · ${BOOKD.name}`, speakHome);
   stage.innerHTML = `
-    <div class="hero"><h1>Hi, <span id="heroName"></span>!<br>What would you like to eat?</h1><p>Circle Time 4 · 주차를 골라요</p></div>
+    <div class="hero"><h1>Hi, <span id="heroName"></span>!<br>${BOOKD.hero}</h1><p>${BOOKD.name} · 주차를 골라요</p></div>
     <div class="grid2">
       ${BOOKD.weeks.map(w=>{
         const ds = DAYS.filter(d=>d.week===w.n && !d.soon);
@@ -678,7 +702,7 @@ function home(){
         return `<button class="weekbtn" data-w="${w.n}">
           <span class="wem" aria-hidden="true">${w.e}</span>
           <span style="min-width:0"><span class="lbl-s">WEEK ${w.n}</span><span class="t">${esc(w.title)}</span></span>
-          <span class="meter">${state.trophies[w.n]?'🏆':'<b>⭐</b>'}${got}/${all}</span>
+          <span class="meter">${state.trophies[tkey(w.n)]?'🏆':'<b>⭐</b>'}${got}/${all}</span>
         </button>`;}).join('')}
     </div>`;
   $('#heroName').textContent = state.name;
@@ -700,7 +724,7 @@ function week(n){
         </button>`).join('')}
       <button class="daybtn review" id="reviewBtn">
         <span style="min-width:0"><span class="lbl-s">REVIEW</span><span class="t">Week ${n} Review</span><span class="k">이번 주 문장 섞어서 복습하기</span></span>
-        <span class="meter"><b>${state.trophies[n]?'🏆':'🎯'}</b></span>
+        <span class="meter"><b>${state.trophies[tkey(n)]?'🏆':'🎯'}</b></span>
       </button>
     </div>`;
   stage.querySelectorAll('.daybtn[data-d]').forEach(b=>b.onclick=()=>dayMenu(b.dataset.d));
@@ -785,7 +809,7 @@ function pickRound(d, it, label, onDone){
     const others = shuffle(Object.keys(d.attrs).filter(k=>k!==it.ans)).slice(0,3);
     opts = shuffle([it.ans, ...others]).map(k=>({key:k, e:d.attrs[k].e, w:k, ko:d.attrs[k].ko}));
   }else{
-    const others = shuffle(d.items.filter(x=>x.w!==it.w)).slice(0,3);
+    const others = shuffle(d.items.filter(x=>x.w!==it.w && !(it.show && x.show===it.show))).slice(0,3);
     opts = shuffle([it, ...others]).map(x=>({key:x.w, e:x.e, w:x.w, ko:x.ko||''}));
   }
   const correct = d.mode==='attr' ? it.ans : it.w;
@@ -902,7 +926,7 @@ async function review(n){
   const rounds = pool.slice(0, Math.min(8, pool.length)); let i=0;
   const next = ()=>{
     if(i<rounds.length){ const {d,it}=rounds[i]; i++; pickRound(d, it, `🎯 ${i} / ${rounds.length} · Day ${d.day}`, next); return; }
-    state.trophies[n]=true; save(); addStar(3);
+    state.trophies[tkey(n)]=true; save(); addStar(3);
     stage.innerHTML = `
       <div class="reward"><div class="medal" aria-hidden="true">🏆</div><h2>Week ${n} Champion!</h2><p class="guide">트로피를 받았어요! 별 3개 보너스 ⭐⭐⭐</p></div>
       <div class="row"><button class="big go" id="toWeek">⬅️ Week ${n}</button></div>`;
