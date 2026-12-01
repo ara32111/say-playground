@@ -2,7 +2,8 @@
    data: ko4-data.js (gen_ko4.py). clips: audio/m-shared.js + audio/<unit id>.js (make_audio_ko4.py) */
 const K4 = window.KO4DATA || {units:[], planned:[]};
 function r4State(){ const ks = koState(); if(!ks.r4) ks.r4 = {done:{}, warm:0}; return ks.r4; }
-const STEPS4 = ['미리 짐작','들어요','문단씩 읽기','중심 문장','줄여 말하기','다시 말해요'];
+const KL = {이야기:['📖','이야기글'], 지식:['🔎','지식글'], 소개:['🏷️','소개글'], 일기:['📔','일기'], 편지:['✉️','편지'], 생각:['💭','생각글']};
+const kindName = x => (KL[x.kind]||['',x.kind+'글'])[1];
 const eul = n => n===2 ? '를' : '을';   // 문단 1을 / 문단 2를 / 문단 3을
 const r4Count = u => u.texts.filter(x=>r4State().done[x.id]).length;
 const tag4 = t => `<div class="r3q"><span class="tag3">${esc(t)}</span></div>`;
@@ -33,15 +34,15 @@ async function r4Unit(u){
   stage.innerHTML = `
     <div class="hero"><div class="plates r3num" aria-hidden="true">${u.n}</div><h1>${esc(u.t)}</h1><p>${esc(u.k)} · 글 ${u.texts.length}편</p></div>
     <div class="grid2">
-      <button class="stagebtn ${r.warm?'done':''}" id="warmBtn"><span class="num">🔎</span>
-        <span style="min-width:0"><span class="t">몸풀기 · 중심 문장 탐정</span><span class="k">문단 하나에서 지붕 문장 찾기</span></span><span class="stk" aria-hidden="true">${r.warm?'⭐':''}</span></button>
+      ${u.warm ? `<button class="stagebtn ${r.warm?'done':''}" id="warmBtn"><span class="num">🔎</span>
+        <span style="min-width:0"><span class="t">몸풀기 · 중심 문장 탐정</span><span class="k">문단 하나에서 지붕 문장 찾기</span></span><span class="stk" aria-hidden="true">${r.warm?'⭐':''}</span></button>` : ''}
       ${u.texts.map((x,i)=>`
         <button class="stagebtn ${r.done[x.id]?'done':''}" data-t="${i}"><span class="num">${x.e}</span>
-          <span style="min-width:0"><span class="t">${i+1}. ${esc(x.t)}</span><span class="k">${x.kind==='이야기'?'📖 이야기글':'🔎 지식글'} · 문단 ${x.ps.length}개</span></span>
+          <span style="min-width:0"><span class="t">${i+1}. ${esc(x.t)}</span><span class="k">${(KL[x.kind]||['📄'])[0]} ${kindName(x)} · 문단 ${x.ps.length}개</span></span>
           <span class="stk" aria-hidden="true">${r.done[x.id]?'⭐':''}</span></button>`).join('')}
     </div>
-    <div class="guide">엄마 가이드: 몸풀기부터 해요. 문단마다 가장 중요한 문장(지붕)을 찾고, 나머지 문장(기둥)이 지붕을 어떻게 받치는지 이야기해요.</div>`;
-  $('#warmBtn').onclick = ()=>r4Warm(u);
+    <div class="guide">엄마 가이드: ${esc(u.guide)}</div>`;
+  if(u.warm) $('#warmBtn').onclick = ()=>r4Warm(u);
   stage.querySelectorAll('.stagebtn[data-t]').forEach(b=>b.onclick=()=>r4Lesson(u, u.texts[+b.dataset.t]));
 }
 
@@ -71,7 +72,7 @@ function r4Warm(u){
       if(+e.dataset.i===w.m){
         done=true; good(e); markRoof(stage, w.m);
         $('#why').hidden=false; $('#why').innerHTML = `💡 다른 두 문장은 모두 “${esc(w.s[w.m])}”를 도와줘요.`;
-        await sayOne('맞아요! 지붕 문장이에요.'); $('#nx').hidden=false;
+        await sayOne('맞아요! 지붕 문장이에요.'); reveal();
       }else{ bad(e); miss++; sayOne(miss>1 ? '나머지 문장들이 모두 무엇을 말하고 있나요?' : '그 문장은 도와주는 문장이에요. 다시 찾아봐요!'); }
     });
     $('#nx').onclick = ()=>{ addStar(); i++; i<rounds.length ? show() : r4Done(u, null); };
@@ -82,15 +83,17 @@ function markRoof(root, m){
   root.querySelectorAll('.r3s').forEach(z=>{ const k=+z.dataset.i; z.classList.toggle('clue', k===m); z.classList.toggle('pillar', k!==m); });
 }
 
-/* ---------- one text, six steps ---------- */
+/* ---------- one text: 미리 짐작 → 들어요 → 문단씩 읽기 → 질문 (unit kinds) + 내 생각 → 다시 말해요 ---------- */
 function r4Lesson(u, x){
   const back = ()=>r4Unit(u);
   let step = 0;
+  const STEPS = ['미리 짐작','들어요','문단씩 읽기', u.qname, '다시 말해요'];
   const flat = x.ps.flatMap((p,pi)=>p.s.map((s,si)=>({s, pi, si})));
-  const bar = () => `<div class="r3steps">${STEPS4.map((s,k)=>`<span class="${k<step?'ok':k===step?'on':''}">${k+1} ${s}</span>`).join('')}</div>`;
-  /* paragraphs as boxes; sentence spans carry global index g and paragraph index p */
-  const textBox = (cls='', cur=-1) => { let g=0; return `<div class="r4text ${cls}" id="txt"><div class="r3title">${x.e} ${esc(x.t)} <span class="r3kind">${x.kind}글</span></div>
-    ${x.ps.map((p,pi)=>`<div class="r4p ${pi===cur?'cur':cur>=0?'dim':''}" data-p="${pi}"><span class="pn">문단 ${pi+1}</span><div>${p.s.map((s,si)=>`<span class="r3s" data-g="${g++}" data-i="${si}" data-p="${pi}">${esc(s)}</span>`).join(' ')}</div></div>`).join('')}</div>`; };
+  const bar = () => `<div class="r3steps">${STEPS.map((s,k)=>`<span class="${k<step?'ok':k===step?'on':''}">${k+1} ${esc(s)}</span>`).join('')}</div>`;
+  const hw = t => { let h = esc(t); (x.hw||[]).forEach(w=>{ h = h.split(esc(w)).join(`<b class="hw">${esc(w)}</b>`); }); return h; };
+  /* paragraphs as boxes; sentence spans carry global index g, sentence index i and paragraph p */
+  const textBox = (cls='', cur=-1) => { let g=0; return `<div class="r4text ${cls}" id="txt"><div class="r3title">${x.e} ${esc(x.t)} <span class="r3kind">${kindName(x)}</span></div>
+    ${x.ps.map((p,pi)=>`<div class="r4p ${pi===cur?'cur':cur>=0?'dim':''}" data-p="${pi}"><span class="pn">문단 ${pi+1}</span><div>${p.s.map((s,si)=>`<span class="r3s" data-g="${g++}" data-i="${si}" data-p="${pi}">${hw(s)}</span>`).join(' ')}</div></div>`).join('')}</div>`; };
   const hl = g => stage.querySelectorAll('.r3s').forEach(e=>e.classList.toggle('on', +e.dataset.g===g));
   async function readRange(from, to){ const my=++speakToken; for(let g=from; g<to; g++){ if(my!==speakToken) return; hl(g); await say(flat[g].s); if(my!==speakToken) return; await wait(300); } hl(-1); }
   const go = fn => { step++; fn(); };
@@ -100,7 +103,7 @@ function r4Lesson(u, x){
   let pick = null; const preOpts = shuffle(x.pre.o);
   function s0(){
     stage.innerHTML = `${bar()}
-      <div class="r3pre"><span class="em" aria-hidden="true">${x.e}</span><span class="pt">${esc(x.t)}</span><span class="r3kind">${x.kind}글 · 문단 ${x.ps.length}개</span></div>
+      <div class="r3pre"><span class="em" aria-hidden="true">${x.e}</span><span class="pt">${esc(x.t)}</span><span class="r3kind">${kindName(x)} · 문단 ${x.ps.length}개</span></div>
       ${bear('이번에 나올 내용은 무엇일까요?')}
       <div class="r3picks">${preOpts.map((o,k)=>`<button class="r3pick" data-k="${esc(o)}"><span class="pn">${k+1}</span><span>${esc(o)}</span></button>`).join('')}</div>`;
     const play = ()=>sayOne('이번에 나올 내용은 무엇일까요?'); play(); $('#again').onclick = play;
@@ -109,7 +112,7 @@ function r4Lesson(u, x){
       await sayOne('좋아요! 읽으면서 확인해 봐요.'); await wait(300); go(s1);
     });
   }
-  /* 1. 들어요 — whole text */
+  /* 1. 들어요 */
   function s1(){
     stage.innerHTML = `${bar()}${textBox()}${bear('글을 잘 들어 봐요! 문단이 세 개예요.')}
       <div class="row"><button class="big alt" id="re">🔊 다시 듣기</button><button class="big go" id="nx">다음 ➜</button></div>`;
@@ -135,53 +138,92 @@ function r4Lesson(u, x){
     const hit = pick === x.pre.a;
     stage.innerHTML = `${bar()}${tag4('미리 짐작 확인')}${bear('아까 고른 짐작, 맞았을까요?')}
       <div class="r3picks">${preOpts.map((o,k)=>`<div class="r3pick ${o===pick?'chosen':''} ${o===x.pre.a?'answer':''}"><span class="pn">${k+1}</span><span>${esc(o)}</span>${o===pick?'<span class="mine">내 짐작</span>':''}</div>`).join('')}</div>
-      <div class="row"><button class="big go" id="nx">중심 문장 찾으러 가기 ➜</button></div>`;
+      <div class="row"><button class="big go" id="nx">질문하러 가기 ➜</button></div>`;
     const play = async()=>{ await sayOne('아까 고른 짐작, 맞았을까요?'); await wait(300); if(hit){ good(stage.querySelector('.r3pick.answer')); await say('짐작이 맞았어요!'); } else { await say('글을 읽고 새로 알게 됐어요!'); } await wait(200); await say(x.pre.a); };
     play(); $('#again').onclick = play;
-    $('#nx').onclick = ()=>main(0);
+    $('#nx').onclick = ()=>ask(0);
   }
-  /* 3. 중심 문장 — per paragraph tap the roof sentence; then the whole text's main idea */
-  function main(p){
-    if(p >= x.ps.length) return big();
-    const P = x.ps[p]; let done=false, miss=0;
-    stage.innerHTML = `${bar()}${tag4(`문단 ${p+1} · 중심 문장`)}${bear(`문단 ${p+1}에서 가장 중요한 문장을 콕 짚어 봐요!`)}
-      ${textBox('tap4', p)}
-      <div class="r3why" id="why" hidden></div>
-      <div class="row"><button class="big go" id="nx" hidden>${p<x.ps.length-1?'다음 문단 ➜':'다음 ➜'}</button></div>`;
+  /* 3. 질문 — x.qs in order, then 내 생각 */
+  function ask(n){
+    if(n >= x.qs.length) return mine();
+    const q = x.qs[n], next = ()=>ask(n+1);
+    ({main:qMain, choice:qChoice, tap:qTap, sort:qSort, sum:qSum})[q.k](q, next);
+  }
+  const whyBox = `<div class="r3why" id="why" hidden></div><div class="row"><button class="big go" id="nx" hidden>다음 ➜</button></div>`;
+  /* the screen may have changed while a voice line was playing: only touch elements that are still there */
+  const reveal = () => { const n=$('#nx'); if(n) n.hidden=false; };
+  async function showWhy(text){ const w=$('#why'); if(text && w){ w.hidden=false; w.innerHTML = `💡 ${esc(text)}`; await say(text); } reveal(); }
+  /* ① 문단마다 지붕 문장 */
+  function qMain(q, next){
+    const p = q.p, P = x.ps[p]; let done=false, miss=0;
+    stage.innerHTML = `${bar()}${tag4(`문단 ${p+1} · 중심 문장`)}${bear(`문단 ${p+1}에서 가장 중요한 문장을 콕 짚어 봐요!`)}${textBox('tap4', p)}${whyBox}`;
     const play = ()=>sayOne(`문단 ${p+1}에서 가장 중요한 문장을 콕 짚어 봐요!`); play(); $('#again').onclick = play;
     const box = stage.querySelector(`.r4p[data-p="${p}"]`);
     box.querySelectorAll('.r3s').forEach(e=>e.onclick=async ()=>{
       if(done) return;
-      if(+e.dataset.i===P.m){
-        done=true; good(e); markRoof(box, P.m); addStar();
-        $('#why').hidden=false; $('#why').innerHTML = `💡 ${esc(P.why)}`;
-        await sayOne('맞아요! 지붕 문장이에요.'); await wait(200); await say(P.why);
-        $('#nx').hidden=false;
-      }else{ bad(e); miss++; sayOne(miss>1 ? '나머지 문장들이 모두 무엇을 말하고 있나요?' : '그 문장은 도와주는 문장이에요. 다시 찾아봐요!'); }
+      if(+e.dataset.i===P.m){ done=true; good(e); markRoof(box, P.m); addStar(); await sayOne('맞아요! 지붕 문장이에요.'); await wait(200); await showWhy(P.why); }
+      else{ bad(e); miss++; sayOne(miss>1 ? '나머지 문장들이 모두 무엇을 말하고 있나요?' : '그 문장은 도와주는 문장이에요. 다시 찾아봐요!'); }
     });
-    $('#nx').onclick = ()=>main(p+1);
+    $('#nx').onclick = next;
   }
-  function big(){
-    const B = x.big;
-    stage.innerHTML = `${bar()}${tag4('글 전체')}${bear(esc(B.q))}
-      <div class="r4roofs">${x.ps.map((p,k)=>`<div class="r4mini"><span class="pn">문단 ${k+1}</span>${esc(p.s[p.m])}</div>`).join('')}</div>
-      <div class="cards three">${shuffle(B.o).map(o=>`<button class="card wordonly" data-k="${esc(o)}"><span class="tw ko-w r3opt">${esc(o)}</span></button>`).join('')}</div>`;
-    const play = ()=>sayAll('세 문단의 지붕 문장을 모아 보면,', B.q); play(); $('#again').onclick = play;
+  /* multiple choice; p = paragraph to spotlight, roofs = show the roof sentences of ① */
+  function qChoice(q, next){
+    const top = q.roofs ? `<div class="r4roofs">${x.ps.map((p,k)=>`<div class="r4mini"><span class="pn">문단 ${k+1}</span>${esc(p.s[p.m])}</div>`).join('')}</div>`
+              : q.p!=null ? textBox('', q.p) : textBox('mini');
+    stage.innerHTML = `${bar()}${tag4(q.p!=null ? `문단 ${q.p+1} · ${q.lab}` : q.lab)}${bear(esc(q.q))}${top}
+      <div class="cards three">${shuffle(q.o).map(o=>`<button class="card wordonly" data-k="${esc(o)}"><span class="tw ko-w r3opt">${esc(o)}</span></button>`).join('')}</div>${whyBox}`;
+    const play = ()=>sayAll(...(q.intro?[q.intro]:[]), q.q); play(); $('#again').onclick = play;
     let locked=false;
     stage.querySelectorAll('.card').forEach(c=>c.onclick=async ()=>{
       if(locked || c.classList.contains('wrong')) return;
-      if(c.dataset.k===B.a){ locked=true; c.classList.add('right'); good(c); addStar(); await sayOne(B.a); await wait(400); go(sum); }
-      else { c.classList.add('wrong'); bad(c); sayOne('한 문단만 말하고 있거나, 글에 없는 내용이에요.'); }
+      if(c.dataset.k===q.a){
+        locked=true; c.classList.add('right'); good(c); addStar(); await sayOne(q.a);
+        if(q.why){ await wait(200); await showWhy(q.why); } else { await wait(400); next(); }
+      } else { c.classList.add('wrong'); bad(c); sayOne(q.hint || '다시 생각해 봐요!'); }
     });
+    $('#nx').onclick = next;
   }
-  /* 4. 줄여 말하기 — put the three paragraph points in order; that is the summary */
-  function sum(){
+  /* tap a sentence anywhere in the text (단서 · 생각 · 문제가 풀린 문장) */
+  function qTap(q, next){
+    let done=false;
+    stage.innerHTML = `${bar()}${tag4(q.lab)}${bear(esc(q.q))}${textBox('tapall')}${whyBox}`;
+    const play = ()=>sayOne(q.q); play(); $('#again').onclick = play;
+    stage.querySelectorAll('.r3s').forEach(e=>e.onclick=async ()=>{
+      if(done) return;
+      if(q.at.includes(+e.dataset.g)){
+        done=true; good(e); addStar();
+        stage.querySelectorAll('.r3s').forEach(z=>z.classList.toggle('clue', q.at.includes(+z.dataset.g)));
+        await sayOne('맞아요!'); await wait(200); await showWhy(q.why);
+      } else { bad(e); sayOne('다시 찾아봐요!'); }
+    });
+    $('#nx').onclick = next;
+  }
+  /* sort cards one by one into the category boxes (처음/가운데/끝 · ○만/둘 다/○만 · 사실/생각) */
+  function qSort(q, next){
+    const items = shuffle(q.items.map(([t,c])=>({t,c}))); let i=0, busy=false;
+    stage.innerHTML = `${bar()}${tag4(q.lab)}${bear(esc(q.q))}
+      <div class="r4sortq" id="cur"></div>
+      <div class="r4bins c${q.cats.length}">${q.cats.map((c,k)=>`<div class="r4bin"><button class="big alt r4binb" data-c="${k}">${esc(c)}</button><div class="r4binl" id="bin${k}"></div></div>`).join('')}</div>${whyBox}`;
+    const showItem = ()=>{ $('#cur').innerHTML = `<span class="r4card popin">${esc(items[i].t)}</span>`; sayOne(items[i].t); };
+    const play = async()=>{ await sayOne(q.q); if(i<items.length){ await wait(200); await say(items[i].t); } }; $('#again').onclick = play;
+    (async()=>{ await sayOne(q.q); await wait(200); showItem(); })();
+    stage.querySelectorAll('.r4binb').forEach(b=>b.onclick=async ()=>{
+      if(busy || i>=items.length || !$('#cur').firstChild) return;
+      const it = items[i];
+      if(+b.dataset.c===it.c){
+        busy=true; good(b); $('#bin'+it.c).insertAdjacentHTML('beforeend', `<span class="r4chip popin">${esc(it.t)}</span>`); i++;
+        if(i<items.length){ await wait(350); showItem(); busy=false; }
+        else { const c=$('#cur'); if(c) c.innerHTML=''; addStar(); await sayOne('잘 나누었어요!'); reveal(); busy=false; }
+      } else { bad(b); sayOne('다시 생각해 봐요!'); }
+    });
+    $('#nx').onclick = next;
+  }
+  /* put the three paragraph points in order: the summary */
+  function qSum(q, next){
     let at = 0;
     stage.innerHTML = `${bar()}${tag4('세 문장으로 줄이기')}${bear('문단마다 중요한 말을 차례대로 놓아 봐요!')}
       <div class="r3slots">${x.ps.map((_,k)=>`<div class="r3slot" id="sl${k}"><span class="sn">문단 ${k+1}</span></div>`).join('')}</div>
-      <div class="r3tiles">${shuffle(x.ps.map((p,k)=>({k,t:p.pt}))).map(it=>`<button class="r3tile" data-k="${it.k}"><span>${esc(it.t)}</span></button>`).join('')}</div>
-      <div class="r3why" id="why" hidden></div>
-      <div class="row"><button class="big go" id="nx" hidden>다음 ➜</button></div>`;
+      <div class="r3tiles">${shuffle(x.ps.map((p,k)=>({k,t:p.pt}))).map(it=>`<button class="r3tile" data-k="${it.k}"><span>${esc(it.t)}</span></button>`).join('')}</div>${whyBox}`;
     const play = ()=>sayOne('문단마다 중요한 말을 차례대로 놓아 봐요!'); play(); $('#again').onclick = play;
     stage.querySelectorAll('.r3tile').forEach(b=>b.onclick=async ()=>{
       if(b.disabled) return;
@@ -191,12 +233,12 @@ function r4Lesson(u, x){
         const sl=$('#sl'+at); sl.classList.add('on'); sl.innerHTML = `<span class="sn">문단 ${at+1}</span><span>${esc(x.ps[at].pt)}</span>`;
         at++;
         if(at===x.ps.length){
-          addStar(); await wait(200); $('#why').hidden=false; $('#why').innerHTML = '💡 긴 글도 지붕 문장만 모으면 짧게 줄여 말할 수 있어요.';
-          await sayAll('잘 만들었어요! 이 글을 줄이면 이렇게 돼요.', ...x.ps.map(p=>p.pt)); $('#nx').hidden=false;
+          addStar(); await wait(200); { const w=$('#why'); if(w){ w.hidden=false; w.innerHTML = '💡 긴 글도 문단마다 중요한 말만 모으면 짧게 줄여 말할 수 있어요.'; } }
+          await sayAll('잘 만들었어요! 이 글을 줄이면 이렇게 돼요.', ...x.ps.map(p=>p.pt)); reveal();
         } else sayOne(x.ps[k].pt);
       } else { bad(b); sayOne(`문단 ${at+1}${eul(at+1)} 다시 떠올려 봐요!`); }
     });
-    $('#nx').onclick = mine;
+    $('#nx').onclick = next;
   }
   function mine(){
     stage.innerHTML = `${bar()}${tag4('내 생각')}
@@ -206,7 +248,7 @@ function r4Lesson(u, x){
     const play = ()=>sayAll('엄마랑 이야기해 봐요!', x.q3); play(); $('#again').onclick = play;
     $('#nx').onclick = ()=>{ addStar(); go(s5); };
   }
-  /* 5. 다시 말해요 — text hidden; mom ticks each paragraph point the child covered */
+  /* 4. 다시 말해요 — text hidden; mom ticks each paragraph point the child covered */
   function s5(){
     stage.innerHTML = `${bar()}<div class="plates" aria-hidden="true">${x.e} 🗣️</div>
       ${bear('글을 덮고 엄마한테 문단 차례대로 다시 말해 줘요!')}
@@ -228,7 +270,7 @@ function r4Done(u, x){
   stage.innerHTML = `
     <div class="reward"><div class="medal" aria-hidden="true">${all?'🏆':(x?x.e:'🔎')}</div>
       <h2>잘했어요, <span id="rwName"></span>!</h2>
-      <p class="guide">${all?`“${esc(u.t)}” 단원의 글을 모두 읽어서 트로피를 받았어요!`:x?`“${esc(x.t)}” 글의 지붕 문장을 모두 찾았어요!`:'중심 문장 탐정 끝! 이제 긴 글에서 찾아봐요.'}</p></div>
+      <p class="guide">${all?`“${esc(u.t)}” 단원의 글을 모두 읽어서 트로피를 받았어요!`:x?`“${esc(x.t)}” 글을 끝까지 읽었어요!`:'중심 문장 탐정 끝! 이제 긴 글에서 찾아봐요.'}</p></div>
     <div class="row"><button class="big alt" id="toU">⬅️ ${esc(u.t)}</button>${!all ? `<button class="big go" id="nextT">${x?'다음 글':'첫 번째 글'} ➜</button>` : ''}</div>`;
   $('#rwName').textContent = state.name;
   fanfare(); burst(innerWidth/2, innerHeight/2, '⭐🎉🏠📚');
@@ -255,6 +297,18 @@ function r4Done(u, x){
 .r4mini{background:#FFF4CC;border-radius:16px;padding:10px 16px;font-family:var(--f-ko);font-size:clamp(18px,3vmin,24px);text-align:left;display:flex;gap:10px;align-items:center;word-break:keep-all}
 .r4mini .pn,.r4n{flex:none;font-size:13px;font-weight:700;color:#fff;background:var(--berry);border-radius:999px;padding:2px 9px;font-family:var(--f-ko)}
 .r3slot .sn{white-space:nowrap}
+.r4text.tapall .r3s{cursor:pointer;background:rgba(91,184,255,.12);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.hw{font-weight:700;color:var(--berry);text-decoration:underline 3px;text-underline-offset:5px}
+.r4sortq{min-height:clamp(70px,12vmin,96px);display:flex;align-items:center;justify-content:center;width:min(760px,100%)}
+.r4card{background:#FFF4CC;border:3px solid #F2B705;border-radius:20px;padding:14px 22px;font-family:var(--f-ko);font-size:clamp(21px,3.6vmin,30px);word-break:keep-all;box-shadow:var(--shadow)}
+.r4bins{display:grid;gap:12px;width:min(820px,100%)}.r4bins.c2{grid-template-columns:1fr 1fr}.r4bins.c3{grid-template-columns:1fr 1fr 1fr}
+.r4bin{display:flex;flex-direction:column;gap:8px;background:rgba(255,253,247,.55);border-radius:22px;padding:10px;min-width:0}
+.r4binb{width:100%;padding:12px 8px!important;font-family:var(--f-ko)!important;font-size:clamp(18px,3vmin,24px)!important;white-space:nowrap}
+.r4binl{display:flex;flex-direction:column;gap:6px;min-height:40px}
+.r4chip{background:#DDF6E7;border-radius:12px;padding:6px 10px;font-family:var(--f-ko);font-size:clamp(14px,2.3vmin,18px);text-align:left;word-break:keep-all}
+:root[data-device="phone"] .r4binb{font-size:15px!important;padding:10px 4px!important}
+:root[data-device="phone"] .r4bins{gap:6px}
+:root[data-device="phone"] .r4bin{padding:6px}
 :root[data-device="phone"] .r4p{flex-direction:column;gap:2px;padding:6px}
 :root[data-device="phone"] .r4p .pn{margin-top:0}
 :root[data-device="phone"] .r4text{font-size:19px}
